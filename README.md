@@ -1,93 +1,94 @@
-# mocan
+# romij
 
-mocan exists because font types on media types kept going wrong in our scripts.
+DNS record summary tool: romij is a little TypeScript program that gathers up glue details from your zone data, printing text stable enough to check into git and compare.
 
-Font types checks for media types (typescript, single file, no dependencies)
+romij reports on glue in DNS data and is implemented with TypeScript.
 
 
-## Documentation
+## Elsewhere
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about font types
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/mocan/releases) and [wiki](https://github.com/tahuq/mocan/wiki)
+- the gomyx/romij project carries its releases and a wiki
 
-## The problem
+## Why it exists
 
-What goes wrong in practice: browsers sniff content and may ignore a declared type unless nosniff is set; and separately, multipart boundaries must not appear inside any part body.
+This can appear long settled. Far from it: because caching resolvers hold on to a lifetime value, a shorter one only bites once the previous period has run out, and a name written without its final dot may have a default domain glued onto the end.
 
-## Quick start
+## Invocation
 
 ```sh
-npx mocan sample.mime
+cd romij && npm pack && npm i -g ./romij-0.1.0.tgz
 ```
 
-From code:
+To call it programmatically:
 
 ```ts
-import { run } from "./index";
-
-process.exitCode = run(["--json", "sample.mime"]);
+npx --yes romij zone.db
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Expect 0 from a clean run, 1 when something is listed, and 2 when the data cannot be parsed from disk.
 
-## Checks
+## Problems it reports
 
-- Parameters like charset are part of the media type and change its meaning.
-- Type and subtype are case-insensitive, parameter values may not be.
-- File extensions map to types differently across operating systems.
+- A text record over 255 bytes travels as multiple character strings.
+- Where a CNAME lives, no sibling record of another kind may sit.
+- Evaluating sender policy may consume no more than ten DNS queries.
+- A star entry is bypassed for any name already holding some different record type.
 
-## Setup
+## Installation
 
 ```sh
-npm install github:tahuq/mocan
+import * as romij from "romij";
+
+const status = romij.run(["zone.db", "--format", "ndjson"]);
+process.exit(status);
 ```
 
-Zero dependencies; requires Node 20 or newer.
+The source is one file that depends on nothing external. Node 20 is the oldest supported runtime.
 
-## Command-line options
+## Command switches
 
-| Option | Effect |
+| Option | Behaviour |
 |---|---|
-| `--stop` | halt after the first failing check |
-| `--from-stdin` | take input on standard input |
-| `--apply` | write fixes to a new file |
-| `--no-output` | only the exit status matters |
-| `--json` | emit a JSON array of findings |
+| `--write` | store a mended version beside the input as <input>.fixed |
+| `--silent` | say nothing and communicate through the status |
+| `--fail-fast` | cut the run short at the first issue |
+| `--format ndjson` | print every issue as a separate JSON line |
 
-## Not supported
+## Current shortcomings
 
-No automatic repair of broken types; they are listed instead.
+Everyday syntax is handled; anything rarer is marked as unrecognised.
 
-## Reporting issues
+## Contributing
 
-Pull requests should add a test that fails before the fix.
+When the output looks wrong, send me the zone data that produced it, which is enough to work from.
 
-## Reference
+## Background on zone data
 
-Browsers sniff content and may ignore a declared type unless nosniff is set. Multipart boundaries must not appear inside any part body. Parameters like charset are part of the media type and change its meaning. Type and subtype are case-insensitive, parameter values may not be. File extensions map to types differently across operating systems. Application/octet-stream is the safe default for unknown binary data.
+Resolvers keep an answer until its old TTL expires, so cutting the number does nothing right away. A fully qualified name ends in a dot, and lacking one, the resolver suffix can get appended. Long TXT values are chopped into pieces of at most 255 bytes. An alias record must be alone at its owner name. The SPF specification caps lookups during a check at ten. Wildcards never answer for a name that exists with another type.
 
-## Example run
+## What the report looks like
 
 ```
-[OK] mocan type=1 browsers sniff content and may ignore a declared type unless
-[OK] mocan type=2 multipart boundaries must not appear inside any part body
-[FIXABLE] mocan type=3 parameters like charset are part of the media type and chang
-[FIXABLE] mocan type=4 type and subtype are case-insensitive, parameter values may 
-[WARN] mocan type=5 file extensions map to types differently across operating sy
+romij says ok for rr 1: resolvers keep an answer until its old TTL expires, so cutting the number does nothing right away
+romij says mend for rr 2: A fully qualified name ends in a dot, and lacking one, the resolver suffix can get appended
+romij says mend for rr 3: long TXT values are chopped into pieces of at most 255 bytes
+romij says aside for rr 4: an alias record must be alone at its owner name
+romij says aside for rr 5: the SPF specification caps lookups during a check at ten
+romij says aside for rr 6: wildcards never answer for a name that exists with another type
 ```
 
-## How it is tested
+## Verification
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+A saved sample accompanies each rule together with the output it ought to yield, and the two are compared exactly. Once a fault is fixed, a sample capturing it is added.
 
-## Principles
+## Design decisions
 
-Stable ordering of results. Fails closed; options open it up. Results on stdout, errors on stderr.
+Everything is chosen on the command line because no settings file is read. The starting posture is severe and switches soften it. Output keeps one dependable order across runs.
 
-## Releases
+## Release notes
 
-- 0.1.0 published as a GitHub release.
+- The initial tag was v0.1.0.
+
+## Boundaries
+
+The job of romij begins and ends with summarising glue in DNS zones. Format conversion and unrelated repairs belong to different programs, which keeps this report short and unsurprising.
